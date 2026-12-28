@@ -6,7 +6,7 @@
 
 **بتعمل إيه:** الموظف بيسجّل **تحصيل أوردر واحد على شوبيفاي قبل ما يتشحن** (كاش · إنستاباي · محفظة) ويشوف سجل العمليات. **أوردر واحد في المرة — مفيش دفعات.**
 **مين بيستخدمها:** حسابات · مخزن
-**الإصدار:** Worker `v1.0.0` · الواجهة `v1.0.0`   ← الاتنين مستقلين، طبيعي يختلفوا
+**الإصدار:** Worker `v1.1.0` · الواجهة `v1.0.0`   ← الاتنين مستقلين، طبيعي يختلفوا
 
 ## 🔴 قاعدة الأهلية — قرار أحمد 01-11-2026
 
@@ -153,12 +153,13 @@ npm i playwright --no-save && node docs/ui-check.mjs    # ٩٨ بند — Chromi
 |---|---|
 | ecommoda-worker-builder | v3.10.0 |
 | ecommoda-html-builder | v8.6.0 |
-| ecommoda-constants | v4.4.0 |
+| ecommoda-constants | v6.5.0 (§1 API Version فقط — باقي البنود ماتراجعتش) |
 | ecommoda-order-lifecycle | v1.9.0 |
+| shopify-graphql-helper | v3.4.0 (بنود ترقية 2026-10 فقط §1B — باقي البنود ماتراجعتش) |
 
-آخر مطابقة: 01-11-2026 · `index.js` v1.0.0 · `index.html` v1.0.0
+آخر مطابقة: 27-12-2026 · `index.js` v1.1.0 (ترقية Shopify Admin API 2026-01 → 2026-10 — GraphQL + REST `transactions.json`) · `index.html` v1.0.0
 🔴 معلّقة: تسجيل `advanced_order_payment` في `ecommoda-constants` §7.1 · إنشاء الـ Worker وربط Workers Builds والأسرار + Promote · تفعيل GitHub Pages
 
-آخر تحديث: 01-11-2026 — 12:18
+آخر تحديث: 27-12-2026
 
 </div>

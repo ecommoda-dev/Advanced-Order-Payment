@@ -84,7 +84,7 @@ sec('① أمان الدخول');
   ok(r.status === 500, 'WORKER_SECRET غايب → 500 مش "Bearer undefined" مقبول');
   r = await worker.fetch(new Request('https://w.test/?action=get_config', { method: 'OPTIONS', headers: { Origin: 'https://evil.example' } }), env);
   ok(r.headers.get('Access-Control-Allow-Origin') === 'https://ecommoda-dev.github.io', 'CORS صارم: origin غريب بيرجع للـ fallback');
-  const c = await call(env, 'get_config'); ok(c.body.version === '1.0.0', 'get_config بيرجّع النسخة');
+  const c = await call(env, 'get_config'); ok(c.body.version === '1.1.0', 'get_config بيرجّع النسخة');
   const v = await call(env, 'verify_employee', { method: 'POST', body: { username: 'Test_User', pin: '1234' } });
   ok(v.body.ok && v.body.displayName === 'Test User', 'verify_employee يشتغل'); ok(db.logs.at(-1)?.type === 'login' && db.logs.at(-1).tool === 'advanced_order_payment', 'صف login تحت tool الأداة');
   const g = await call(env, 'verify_employee', { method: 'GET', params: { username: 'Test_User', pin: '1234' } });

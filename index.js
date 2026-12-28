@@ -1,6 +1,6 @@
 /**
- * advanced-order-payment-worker  (v1.0.0)
- * skills: worker-builder v3.10.0 · constants v4.4.0 · order-lifecycle v1.9.0 — 01-11-2026
+ * advanced-order-payment-worker  (v1.1.0)
+ * skills: worker-builder v3.10.0 · constants v6.5.0 · graphql-helper v3.4.0 · order-lifecycle v1.9.0 — 27-12-2026
  *
  * ─────────────────────────────────────────────────────────────────────────
  * الأداة: تسجيل تحصيل أوردر **قبل الشحن** — أوردر واحد في المرة (مفيش دفعات).
@@ -59,7 +59,7 @@
 const TOOL_NAME = 'advanced_order_payment';
 
 // مطلوب لـ ?action=get_config — الواجهة بتقارنه بـ MIN_WORKER_VERSION (Step 5A ⑨)
-const WORKER_VERSION = '1.0.0';
+const WORKER_VERSION = '1.1.0';
 
 // ─── §CONSTANTS::status — القيم بالحرف (casing جزء من القيمة) ───
 // ecommoda-order-lifecycle §1 — تغيير حرف واحد = صفر نتيجة بلا أي خطأ.
@@ -481,7 +481,7 @@ async function shopifyGQL(env, token, query, variables = {}, opName = 'shopify',
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     let resp, text;
     try {
-      resp = await fetch(`https://${env.SHOP_DOMAIN}/admin/api/2026-01/graphql.json`.replace(/\/$/, ''), {
+      resp = await fetch(`https://${env.SHOP_DOMAIN}/admin/api/2026-10/graphql.json`.replace(/\/$/, ''), {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': token },
         body:    JSON.stringify({ query, variables }),
@@ -654,7 +654,7 @@ async function createCapture(env, token, numericOrderId, amountStr, currency) {
   let res, raw;
   try {
     res = await fetch(
-      `https://${env.SHOP_DOMAIN}/admin/api/2026-01/orders/${numericOrderId}/transactions.json`.replace(/\/$/, ''),
+      `https://${env.SHOP_DOMAIN}/admin/api/2026-10/orders/${numericOrderId}/transactions.json`.replace(/\/$/, ''),
       {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': token },
