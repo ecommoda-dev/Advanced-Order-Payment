@@ -2,11 +2,11 @@
 
 # تسجيل التحصيل قبل الشحن (`Advanced-Order-Payment`)
 
-![version](https://img.shields.io/badge/version-v1.0.0-blue)
+![version](https://img.shields.io/badge/version-v1.1.0-blue)
 
 **بتعمل إيه:** الموظف بيسجّل **تحصيل أوردر واحد على شوبيفاي قبل ما يتشحن** (كاش · إنستاباي · محفظة) ويشوف سجل العمليات. **أوردر واحد في المرة — مفيش دفعات.**
 **مين بيستخدمها:** حسابات · مخزن
-**الإصدار:** Worker `v1.2.0` · الواجهة `v1.0.0`   ← الاتنين مستقلين، طبيعي يختلفوا
+**الإصدار:** Worker `v1.2.0` · الواجهة `v1.1.0`   ← الاتنين مستقلين، طبيعي يختلفوا
 
 ## 🔴 قاعدة الأهلية — قرار أحمد 01-11-2026
 
@@ -117,9 +117,11 @@ Build watch paths : index.js  +  wrangler.toml      ← chip لكل واحد ف�
 
 - مربع الإدخال الموحّد (v8.5.0) **بنوعين بس**: رقم الأوردر (١–٧) · فاتورة شوبيفاي/Order ID (١٣–١٥). **Enter فقط** — مفيش مؤقّت. الفشل في صندوق أحمر.
 - Tier **M (1200)** — أوسع تاب: سجل بتسع أعمدة.
+- **محرّك الجدول: EcoTable v1.0.0** (وضع server، `id: 'log'`) — من الواجهة v1.1.0. نفس باراميترات `get_logs` بالحرف (`employees` · `types` · `results` · `orders` · `amountMin/amountMax` · `dateFrom/dateTo` · `sortBy/sortDir` بمفاتيح `LOG_SORT_COLUMNS`)، والتصدير بـ `logTable.params()`. التصدير بصفر صفوف = توست تحذير مش ملف فاضي.
 - الأوردر اللي اتسجّل بيتقفل في الجلسة (`sessionDone`) — سكان تاني = توست «مكرر» من غير بحث.
 - أثناء التسجيل (`isUpdating`): الإدخال مقفول والخروج (اليدوي والتلقائي) موقوف.
-- السر الوحيد في `localStorage` (`advanced_order_payment_worker_secret`) وجنبه عروض أعمدة السجل (`advanced_order_payment_col_widths_v1`). الهوية في الذاكرة بس.
+- السر الوحيد في `localStorage` (`advanced_order_payment_worker_secret`) وجنبه آخر موظفين دخلوا (`advanced_order_payment_recent_users` — chips الاختيار السريع، مشتق من `LS_SECRET`) وعروض أعمدة السجل (مفتاح المحرّك `eco_table_w:…:log` — `advanced_order_payment_col_widths_v1` القديم مابقاش بيتقري). الهوية في الذاكرة بس.
+- `apiRequest`: الـ 401 بيتقري «سر غلط» بس لو الرد `{ error: 'Unauthorized' }` (بوابة السر) — 401 `verify_employee` للرقم السري الغلط بيعرض رسالته.
 - `ExcelJS` من CDN — التصدير محروس بـ `typeof ExcelJS` **قبل** أي نداء شبكة.
 
 ## الفحوصات (كلها بلا dependency ما عدا `playwright`)
@@ -128,6 +130,8 @@ Build watch paths : index.js  +  wrangler.toml      ← chip لكل واحد ف�
 node check-log-values.mjs                 # قيم اللوج مسجّلة في log-values.json (لازم exit 0)
 node docs/worker-check.mjs                # ٧٩ بند — الـ Worker الحقيقي على شوبيفاي وD1 وهميين
 npm i playwright --no-save && node docs/ui-check.mjs    # ٩٨ بند — Chromium فعلي (الشاشة + الـ Worker معًا + D1 على SQLite حقيقي)
+#   ⚠️ قسم تاب السجل فيه (‎#tb-log · #cnt-log · .pop · #chips-log · #logClearAll‎) مكتوب على الجدول القديم — محتاج يتنقل لمحدّدات EcoTable
+#   (‎[data-et-id="log"] · .et-results-count · .et-pop · [data-clearall]‎) + checkTables من assets/eco-table/suite.mjs. ما اتشغّلش (مفيش Chromium في جلسة 28-12-2026)
 ```
 
 > `docs/ui-check.mjs` و`docs/fakes.mjs` محتاجين **Node 22.5+** (`node:sqlite`). `SHOTS=<مجلد> node docs/ui-check.mjs` بيحفظ لقطات شاشة للمراجعة بالعين.
@@ -153,14 +157,16 @@ npm i playwright --no-save && node docs/ui-check.mjs    # ٩٨ بند — Chromi
 | المهارة | الإصدار وقت آخر تعديل |
 |---|---|
 | ecommoda-worker-builder | v4.6.1 |
-| ecommoda-html-builder | v8.6.0 |
+| ecommoda-html-builder | v10.7.0 |
 | ecommoda-constants | v6.5.0 (§1 API Version فقط — باقي البنود ماتراجعتش) |
 | ecommoda-order-lifecycle | v1.9.0 |
 | shopify-graphql-helper | v3.4.0 (بنود ترقية 2026-10 فقط §1B — باقي البنود ماتراجعتش) |
 
-آخر مطابقة: 28-12-2026 · `index.js` v1.2.0 (worker-builder v4.6.1 — checker v3.2 · `SHOPIFY_API_VERSION` · سطري التطبيق والإصدار في `diag`) · `index.html` v1.0.0
+آخر مطابقة: 28-12-2026 · `index.js` v1.2.0 (worker-builder v4.6.1 — checker v3.2 · `SHOPIFY_API_VERSION` · سطري التطبيق والإصدار في `diag`) · `index.html` v1.1.0 (html-builder v8.6.0 → v10.7.0: نافذة الإعدادات #54 · فحص النظام الموحّد #55 · شاشة الدخول #58/#59 · السجل على EcoTable — مسار الدفع وجسم `record_payment` ما اتلمسوش، اتقارنوا بالبايت قبل/بعد)
 🔴 معلّقة: تسجيل `advanced_order_payment` في `ecommoda-constants` §7.1 · إنشاء الـ Worker وربط Workers Builds والأسرار + Promote · تفعيل GitHub Pages
 
-آخر تحديث: 28-12-2026 — Worker v1.2.0: مطابقة `ecommoda-worker-builder` v4.6.1 (`check-log-values.mjs` → v3.2 · ثابت `SHOPIFY_API_VERSION` لـ `shopifyGQL` و`diag` · `diag` + سطري `تطبيق شوبيفاي (Custom App)` و`شوبيفاي API version`). مسار التحصيل ما اتلمسش.
+آخر تحديث: 28-12-2026 — الواجهة v1.1.0: مطابقة `ecommoda-html-builder` v10.7.0 (تاب السجل على EcoTable · الإعدادات بحد ارتفاع · فحص النظام الموحّد · شاشة الدخول #58/#59 · رسالة الرقم السري الغلط). صفر تعديل في الـ Worker ومسار التحصيل.
+
+آخر تحديث قبله: 28-12-2026 — Worker v1.2.0: مطابقة `ecommoda-worker-builder` v4.6.1 (`check-log-values.mjs` → v3.2 · ثابت `SHOPIFY_API_VERSION` لـ `shopifyGQL` و`diag` · `diag` + سطري `تطبيق شوبيفاي (Custom App)` و`شوبيفاي API version`). مسار التحصيل ما اتلمسش.
 
 </div>
