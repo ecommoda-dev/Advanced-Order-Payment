@@ -6,7 +6,7 @@
 
 **بتعمل إيه:** الموظف بيسجّل **تحصيل أوردر واحد على شوبيفاي قبل ما يتشحن** (كاش · إنستاباي · محفظة) ويشوف سجل العمليات. **أوردر واحد في المرة — مفيش دفعات.**
 **مين بيستخدمها:** حسابات · مخزن
-**الإصدار:** Worker `v1.1.0` · الواجهة `v1.0.0`   ← الاتنين مستقلين، طبيعي يختلفوا
+**الإصدار:** Worker `v1.2.0` · الواجهة `v1.0.0`   ← الاتنين مستقلين، طبيعي يختلفوا
 
 ## 🔴 قاعدة الأهلية — قرار أحمد 01-11-2026
 
@@ -46,7 +46,7 @@
 | `lookup_order` | GET | `kind=name\|id` + `value` — بحث + أهلية. **قراءة بس: صفر كتابة** |
 | `record_payment` | POST | **الكتابة الوحيدة على شوبيفاي** (REST `transactions.json` · `kind=capture` · `gateway=manual`) + صف D1 |
 | `get_logs` · `get_logs_count` · `get_logs_export` | GET | السجل (فلاتر: `employees` `types` `results` `orders` `amountMin` `amountMax` `search` `dateFrom` `dateTo` + `sortBy` `sortDir`) |
-| `get_config` · `diag` | GET | نسخة الـ Worker · فحص ذاتي بلا كتابة (يرجّع `checks[]` = `[{ ok, label, detail }]`) |
+| `get_config` · `diag` | GET | نسخة الـ Worker · فحص ذاتي بلا كتابة (يرجّع `checks[]` = `[{ ok, label, detail }]`) — من v1.2.0 فيه `تطبيق شوبيفاي (Custom App)` و`شوبيفاي API version` (المطلوب ↔ الفعلي من `X-Shopify-API-Version`) |
 
 ### `record_payment` — الترتيب مقصود
 
@@ -144,22 +144,23 @@ npm i playwright --no-save && node docs/ui-check.mjs    # ٩٨ بند — Chromi
 - 🟡 **مفيش تحصيل جزئي** — لو اتطلب (عربون مثلاً) لازم قرار: حد أدنى؟ تقفيل الأوردر؟ شكل `valueAfter` في السجل؟
 - 🟡 **علاقة الأداة دي بـ `cod-pre-register-payment` و`COD-Payment-Center`:** `COD-Payment-Center` بيقرا مفتاح `preReg:` في `PRE_REG_KV` وميتا `custom.pre_register_payment`. الأداة دي **مابتكتبهمش**. الأوردر اللي اتحصّل عليه هنا بيبقى متبقيه صفر على شوبيفاي، فـ`COD-Payment-Center` هيعرضه «مدفوع بالكامل» ومش قابل للتحصيل (لو الغرض إنه يتعامل معاه كتسجيل مسبق ويظهر في جلسة المندوب بمبلغ، ده قرار منفصل — بيحتاج كتابة الميتافيلد/المفتاح).
 - 🟡 **طرق الدفع** (`cash` · `instapay` · `wallet`) مأخوذة من `COD-Payment-Center` — لو الأداة دي محتاجة طرق تانية (فيزا/تحويل بنكي) تتضاف في `PM` (الواجهة) و`PM_KEYS` (الـ Worker) مع بعض.
-- 🟡 **`check-log-values.mjs`** منسوخ من ريبو `COD-Payment-Center` (يقرا shorthand) لكنه **بلا `CHECK_VERSION`** — وصفة `LOG-checker-blind-shorthand` في `worker-builder/sweep-checks.yaml` بتدوّر على `CHECK_VERSION = 'v3.2'` وهتعلّمه. مفيش نسخة v3.2 في المهارة نفسها أقدر أنسخها — استبدله بالنسخة المعتمدة.
+- ✅ ~~**`check-log-values.mjs`** بلا `CHECK_VERSION`~~ — اتستبدل بالنسخة المعتمدة v3.2 (28-12-2026، Worker v1.2.0).
+- 🟡 **`createCapture` (REST) لسه كاتب `/admin/api/2026-10/` حرفيًا** بينما `shopifyGQL` و`diag` بقوا على ثابت `SHOPIFY_API_VERSION` (v1.2.0). اتساب عن قصد — مسار دفع، صفر تعديل في الجولة دي. أول ترقية إصدار جاية: يتغيّروا مع بعض (أو التحصيل ياخد الثابت بقرار أحمد).
 - 🟡 **انحرافات مقصودة عن المعيار** (موثّقة في الكود): ① فلتر الجدول `orders` و`amountMin/Max` و`results` في `buildLogFilterSQL` زيادة عن `shared-functions.md`، وفلتر التاريخ بحدود يوم القاهرة مش UTC. ② جدول السجل **من غير فلتر وقت** وبلا اقتراحات لايف في فلتر الأوردر (server-side — الاقتراحات محتاجة endpoint) وفلتر المبلغ نطاق من–إلى بس. ③ `playBeep('fail'|'dup')` بقيم `unified-entry-box.md` § ٦ (نسخة الهب في `shared/core.js` مختلفة).
 
 ## بصمة المهارات
 
 | المهارة | الإصدار وقت آخر تعديل |
 |---|---|
-| ecommoda-worker-builder | v3.10.0 |
+| ecommoda-worker-builder | v4.6.1 |
 | ecommoda-html-builder | v8.6.0 |
 | ecommoda-constants | v6.5.0 (§1 API Version فقط — باقي البنود ماتراجعتش) |
 | ecommoda-order-lifecycle | v1.9.0 |
 | shopify-graphql-helper | v3.4.0 (بنود ترقية 2026-10 فقط §1B — باقي البنود ماتراجعتش) |
 
-آخر مطابقة: 27-12-2026 · `index.js` v1.1.0 (ترقية Shopify Admin API 2026-01 → 2026-10 — GraphQL + REST `transactions.json`) · `index.html` v1.0.0
+آخر مطابقة: 28-12-2026 · `index.js` v1.2.0 (worker-builder v4.6.1 — checker v3.2 · `SHOPIFY_API_VERSION` · سطري التطبيق والإصدار في `diag`) · `index.html` v1.0.0
 🔴 معلّقة: تسجيل `advanced_order_payment` في `ecommoda-constants` §7.1 · إنشاء الـ Worker وربط Workers Builds والأسرار + Promote · تفعيل GitHub Pages
 
-آخر تحديث: 27-12-2026
+آخر تحديث: 28-12-2026 — Worker v1.2.0: مطابقة `ecommoda-worker-builder` v4.6.1 (`check-log-values.mjs` → v3.2 · ثابت `SHOPIFY_API_VERSION` لـ `shopifyGQL` و`diag` · `diag` + سطري `تطبيق شوبيفاي (Custom App)` و`شوبيفاي API version`). مسار التحصيل ما اتلمسش.
 
 </div>
