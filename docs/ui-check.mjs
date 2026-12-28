@@ -110,8 +110,9 @@ sec('① الدخول — مفيش مودال إعدادات بيفتح لوحد
   await page.waitForTimeout(300); await shot(page, '01-login');
   await login(page);
   ok((await page.textContent('#activeUserBtn')).includes('Test User'), 'اسم الموظف في الهيدر');
-  ok(await page.$eval('#verBtn', e => e.textContent.includes('v1.0.0')), 'النسخة في الهيدر من TOOL_VERSION');
-  ok((await page.textContent('#loginVersionText')) === 'v1.0.0', 'النسخة في شاشة الدخول');
+  const TV = await page.evaluate(() => TOOL_VERSION);
+  ok(/^v\d+\.\d+\.\d+$/.test(TV) && await page.$eval('#verBtn', (e, v) => e.textContent.includes(v), TV), 'النسخة في الهيدر من TOOL_VERSION', TV);
+  ok((await page.textContent('#loginVersionText')) === TV, 'النسخة في شاشة الدخول');
   ok(!(await page.$eval('#verStaleBtn', e => e.offsetParent !== null)), 'حارس النسخة ساكت على Worker سليم');
   ok(db.raw.prepare("SELECT COUNT(*) n FROM logs WHERE type='login'").get().n === 1, 'صف login اتكتب في D1');
   await page.click('#activeUserBtn');
@@ -262,88 +263,102 @@ sec('⑥ تاب السجل — فلاتر رأس العمود server-side');
   await worker.fetch(new Request(WORKER_URL + '?action=record_payment', { method: 'POST', headers: { Authorization: 'Bearer ' + SECRET }, body: JSON.stringify({
     orderId: '6959895839043', orderName: '#55002', amount: '1425.00', employee: 'Test_User', paymentMethods: { cash: 1425, instapay: 0, wallet: 0 } }) }), env);
   await page.click('#tabLog');
-  await page.waitForFunction(() => document.querySelectorAll('#tb-log tr').length > 0 && document.getElementById('cnt-log').textContent !== '—');
-  const total = await page.textContent('#cnt-log');
-  const nRows = await page.$$eval('#tb-log tr', r => r.length);
+  // v1.x (EcoTable وضع server — table-engine.md): الجدول جوّه [data-et-id="log"]، والعدّاد `.et-results-count` = get_logs_count
+  const LT = '[data-et-id="log"]';
+  const settle = async () => { await page.waitForTimeout(450); await page.waitForFunction(s => !document.querySelector(s).classList.contains('et-loading'), LT); };
+  await page.waitForFunction(s => document.querySelectorAll(s + ' tbody tr').length > 0 && document.querySelector(s + ' .et-results-count').textContent !== '—', LT);
+  const total = await page.textContent(LT + ' .et-results-count');
+  const nRows = await page.$$eval(LT + ' tbody tr', r => r.length);
   ok(Number(total.replace(/,/g, '')) === nRows, `«النتائج» (${total}) = عدد الصفوف (${nRows}) من get_logs_count`);
-  ok(await page.$$eval('#th-log th', t => t.length) === 9, 'تسع أعمدة');
-  ok(!(await page.$('#tb-log td.empty')), 'فيه صفوف');
-  const rowTxt = await page.textContent('#tb-log');
+  ok(await page.$$eval(LT + ' thead th', t => t.length) === 9, 'تسع أعمدة');
+  ok(!(await page.$(LT + ' tbody td.et-empty')), 'فيه صفوف');
+  const rowTxt = await page.textContent(LT + ' tbody');
   ok(rowTxt.includes('تسجيل تحصيل') && rowTxt.includes('كاش') && rowTxt.includes('تم'), 'صفوف التحصيل بطرق الدفع والنتيجة');
   ok(rowTxt.includes('متوقّف قبل التسجيل'), 'صفوف rejected ظاهرة بنوعها');
   ok(!rowTxt.includes('login'), 'login/logout مستثناة من الجدول');
 
   // فلتر الموظف: القايمة بتفضل مفتوحة بعد أول اختيار (Standards #32)
-  await page.click('[data-flt="employee"]');
-  await page.waitForSelector('.pop .ms-item');
-  await page.click('.pop .ms-item >> nth=0');
-  ok(!!(await page.$('.pop')), 'القايمة فضلت مفتوحة بعد أول اختيار');
-  await page.click('.pop .ms-item >> nth=1');
-  ok(!!(await page.$('.pop')) && (await page.$$('.pop .ms-item.on')).length === 2, 'واختيار تاني ← اتنين محددين والقايمة لسه مفتوحة');
-  await idle(page); await page.waitForTimeout(150);
+  await page.click(LT + ' [data-flt="employee"]');
+  await page.waitForSelector('.et-pop .et-ms-item');
+  await page.click('.et-pop .et-ms-item >> nth=0');
+  ok(!!(await page.$('.et-pop')), 'القايمة فضلت مفتوحة بعد أول اختيار');
+  await page.click('.et-pop .et-ms-item >> nth=1');
+  ok(!!(await page.$('.et-pop')) && (await page.$$('.et-pop .et-ms-item.et-on')).length === 2, 'واختيار تاني ← اتنين محددين والقايمة لسه مفتوحة');
+  await settle();
   const gl = calls.filter(c => c.action === 'get_logs').at(-1);
   ok(gl.params.employees && gl.params.employees.split(',').length === 2, 'employees اتبعتت CSV للسيرفر', JSON.stringify(gl.params));
-  ok(await page.$eval('[data-fk="employee"]', th => th.classList.contains('flt-on')), 'أيقونة القمع اتولّعت');
-  ok(!!(await page.$('#chips-log .ms-chips-row')) && (await page.textContent('#chips-log')).includes('الموظف'), 'chips سطر للفلتر باسمه مرة واحدة');
-  await page.click('.pop [data-act="clear"]');
-  ok((await page.$$('.pop .ms-item.on')).length === 0, '«مسح الاختيار» بيفضّي');
-  await page.keyboard.press('Escape');
+  ok(await page.$eval(LT + ' th[data-col="employee"]', th => th.classList.contains('et-flt-on')), 'أيقونة القمع اتولّعت');
+  ok(!!(await page.$(LT + ' .et-chips-zone .et-ms-chips-row')) && (await page.textContent(LT + ' .et-chips-zone')).includes('الموظف'), 'chips سطر للفلتر باسمه مرة واحدة');
+  await page.click('.et-pop [data-act="clear"]');
+  ok((await page.$$('.et-pop .et-ms-item.et-on')).length === 0, '«مسح الاختيار» بيفضّي');
+  await page.keyboard.press('Escape'); await settle();
 
   // فلتر النتيجة
-  await page.click('[data-flt="result"]'); await page.waitForSelector('.pop .ms-item');
-  const labels = await page.$$eval('.pop .ms-item', e => e.map(x => x.textContent.trim()));
+  await page.click(LT + ' [data-flt="result"]'); await page.waitForSelector('.et-pop .et-ms-item');
+  const labels = await page.$$eval('.et-pop .et-ms-item', e => e.map(x => x.textContent.trim()));
   ok(['تم', 'تم جزئيًا', 'فشل', 'مرفوض', 'خلاص متعمل'].every(l => labels.includes(l)), 'قيم النتيجة الخمسة بأسمائها');
-  await page.click('.pop .ms-item >> nth=0'); await page.waitForTimeout(200);
+  await page.click('.et-pop .et-ms-item >> nth=0'); await settle();
   const gl2 = calls.filter(c => c.action === 'get_logs').at(-1);
   ok(gl2.params.results === 'success', 'results=success اتبعتت', JSON.stringify(gl2.params));
-  const rows2 = await page.$$eval('#tb-log tr', r => r.map(x => x.textContent));
+  const rows2 = await page.$$eval(LT + ' tbody tr', r => r.map(x => x.textContent));
   ok(rows2.length > 0 && rows2.every(t => t.includes('تم')), 'كل الصفوف المعروضة نتيجتها «تم» (فلترة السيرفر شغّالة)');
   await page.keyboard.press('Escape');
 
   // توكنز الأوردر
-  await page.click('[data-flt="order"]'); await page.waitForSelector('.pop [data-tok]');
-  await page.fill('.pop [data-tok]', '55001'); await page.press('.pop [data-tok]', 'Enter'); await page.waitForTimeout(200);
-  ok(!!(await page.$('.pop')) && (await page.$$('.pop .tok-row .ms-chip')).length === 1, 'Enter بيضيف توكن والقايمة مفتوحة');
+  await page.click(LT + ' [data-flt="order"]'); await page.waitForSelector('.et-pop [data-q]');
+  await page.fill('.et-pop [data-q]', '55001'); await page.press('.et-pop [data-q]', 'Enter'); await settle();
+  ok(!!(await page.$('.et-pop')) && (await page.$$('.et-pop .et-tok-row .et-ms-chip')).length === 1, 'Enter بيضيف توكن والقايمة مفتوحة');
   const gl3 = calls.filter(c => c.action === 'get_logs').at(-1);
   ok(gl3.params.orders === '55001', 'orders=55001', JSON.stringify(gl3.params));
-  await page.fill('.pop [data-tok]', 'abc'); await page.press('.pop [data-tok]', 'Enter');
-  ok((await page.$$('.pop .tok-row .ms-chip')).length === 1, 'توكن مش رقم مرفوض');
+  // المحرّك: Enter على نص مافيهوش أرقام مابيضيفش توكن (وبيقفل القايمة) — الفلتر فضل على 55001 لوحده
+  await page.fill('.et-pop [data-q]', 'abc'); await page.press('.et-pop [data-q]', 'Enter'); await settle();
+  { const p = await page.evaluate(() => logTable.params().orders);
+    ok(p === '55001' && calls.filter(c => c.action === 'get_logs').at(-1).params.orders === '55001', 'توكن مش رقم مرفوض', p); }
   await page.keyboard.press('Escape');
 
   // نطاق المبلغ
-  await page.click('[data-flt="amount"]'); await page.waitForSelector('.pop [data-n="from"]');
-  await page.fill('.pop [data-n="from"]', '1000'); await page.waitForTimeout(600);
+  await page.click(LT + ' [data-flt="amount"]'); await page.waitForSelector('.et-pop [data-r="from"]');
+  await page.fill('.et-pop [data-r="from"]', '1000'); await settle();
   const gl4 = calls.filter(c => c.action === 'get_logs').at(-1);
   ok(gl4.params.amountMin === '1000', 'amountMin=1000', JSON.stringify(gl4.params));
-  await page.fill('.pop [data-n="to"]', '10'); 
-  ok((await page.textContent('#numWarn')).includes('أكبر من'), 'تحذير «من» أكبر من «إلى»');
+  // المحرّك مالوش تحذير نصّي «من أكبر من إلى» (القديم #numWarn) — السلوك: الحدّين بيتبعتوا والنتيجة صفر
+  await page.fill('.et-pop [data-r="to"]', '10'); await settle();
+  const gl4b = calls.filter(c => c.action === 'get_logs').at(-1);
+  ok(gl4b.params.amountMin === '1000' && gl4b.params.amountMax === '10' && (await page.textContent(LT + ' .et-results-count')) === '0', '«من» أكبر من «إلى» ← الحدّين اتبعتوا وصفر نتايج', JSON.stringify(gl4b.params));
   await page.keyboard.press('Escape');
 
   // التاريخ — أقسام بلا عناوين، وقيمة اليوم بتوقيت القاهرة
   await shot(page, '06-log');
-  await page.click('[data-flt="date"]'); await page.waitForSelector('.pop [data-preset="today"]'); await shot(page, '07-log-date-pop');
-  ok((await page.$$('.pop [data-preset]')).length === 13 && (await page.$$('.pop [data-mon]')).length === 12, '13 فترة سريعة + 12 شهر');
-  ok(await page.$eval('.pop', e => e.classList.contains('wide')), 'قايمة التاريخ بالعرض الواسع');
-  await page.click('.pop [data-preset="today"]'); await page.waitForTimeout(250);
+  await page.click(LT + ' [data-flt="date"]'); await page.waitForSelector('.et-pop [data-preset="today"]'); await shot(page, '07-log-date-pop');
+  ok((await page.$$('.et-pop [data-preset]')).length === 13 && (await page.$$('.et-pop .et-pills [data-mon]')).length === 12, '13 فترة سريعة + 12 شهر');
+  ok(await page.$eval('.et-pop', e => e.classList.contains('et-wide')), 'قايمة التاريخ بالعرض الواسع');
+  await page.click('.et-pop [data-preset="today"]'); await settle();
   const today = await page.evaluate(() => cairoDayStr(new Date()));
   const gl5 = calls.filter(c => c.action === 'get_logs').at(-1);
   ok(gl5.params.dateFrom === today && gl5.params.dateTo === today, `dateFrom/dateTo = يوم القاهرة (${today})`, JSON.stringify(gl5.params));
-  ok(!!(await page.$('.pop')), 'قايمة التاريخ فضلت مفتوحة');
+  ok(!!(await page.$('.et-pop')), 'قايمة التاريخ فضلت مفتوحة');
   await page.keyboard.press('Escape');
-  ok((await page.textContent('#chips-log')).includes('اليوم'), 'chip التاريخ «اليوم»');
+  ok((await page.textContent(LT + ' .et-chips-zone')).includes('اليوم'), 'chip التاريخ «اليوم»');
 
   // الترتيب
-  await page.click('[data-sort="amount"]'); await page.waitForTimeout(200);
+  await page.click(LT + ' th [data-sort="amount"]'); await settle();
   const gl6 = calls.filter(c => c.action === 'get_logs').at(-1);
   ok(gl6.params.sortBy === 'amount' && gl6.params.sortDir === 'asc', 'ترتيب تصاعدي على المبلغ من السيرفر');
-  await page.click('[data-sort="amount"]'); await page.waitForTimeout(150);
-  await page.click('[data-sort="amount"]'); await page.waitForTimeout(150);
+  await page.click(LT + ' th [data-sort="amount"]'); await settle();
+  await page.click(LT + ' th [data-sort="amount"]'); await settle();
   ok(!calls.filter(c => c.action === 'get_logs').at(-1).params.sortBy, 'الضغطة التالتة ← بلا ترتيب');
 
   // مسح كل الفلاتر
-  await page.click('#logClearAll'); await page.waitForTimeout(250);
-  ok((await page.textContent('#chips-log')).trim() === '' && await page.$eval('#logClearAll', e => e.classList.contains('inactive')), 'مسح كل الفلاتر: الـ chips اتشالت والزرار رجع خامل');
-  ok(!(await page.$eval('[data-fk="employee"]', th => th.classList.contains('flt-on'))), 'القمع رجع للحالة الأولى (مش مولّع من غير سبب)');
+  await page.click(LT + ' [data-clearall]'); await settle();
+  ok((await page.textContent(LT + ' .et-chips-zone')).trim() === '' && await page.$eval(LT + ' [data-clearall]', e => e.classList.contains('et-inactive')), 'مسح كل الفلاتر: الـ chips اتشالت والزرار رجع خامل');
+  ok(!(await page.$eval(LT + ' th[data-col="employee"]', th => th.classList.contains('et-flt-on'))), 'القمع رجع للحالة الأولى (مش مولّع من غير سبب)');
+
+  // السلوك العام للمحرّك (suite.mjs — table-engine.md §5) لو اتحدّد مساره: ECO_SUITE=<…/eco-table/suite.mjs>
+  if (process.env.ECO_SUITE) {
+    const { checkTables } = await import(pathToFileURL(process.env.ECO_SUITE).href);
+    const r = await checkTables(page, { ids: ['log'], log: (m) => { if (m.includes('❌')) console.log('    ' + m.trim()); } });
+    ok(r.fail === 0, `checkTables(log): ${r.pass} عدّى · ${r.fail} فشل`);
+  }
 
   // التصدير
   const dlP = page.waitForEvent('download');
@@ -357,7 +372,7 @@ sec('⑥ تاب السجل — فلاتر رأس العمود server-side');
 
   // التصدير بلا ExcelJS (CDN محجوب)
   const n = await newPage(browser, { stubExcel: false });
-  await login(n.page); await n.page.click('#tabLog'); await n.page.waitForFunction(() => document.getElementById('cnt-log').textContent !== '—');
+  await login(n.page); await n.page.click('#tabLog'); await n.page.waitForFunction(() => document.querySelector('[data-et-id="log"] .et-results-count').textContent !== '—');
   const ex0 = count('get_logs_export');
   await n.page.click('#logExport'); await n.page.waitForTimeout(200);
   ok((await toasts(n.page)).some(t => t.includes('مكتبة التصدير ما اتحمّلتش')) && count('get_logs_export') === ex0, 'CDN محجوب ← رسالة «المكتبة ما اتحمّلتش» وصفر نداء شبكة', JSON.stringify(await toasts(n.page)));
@@ -392,7 +407,7 @@ sec('⑧ الموبايل 400px — صفر سكرول أفقي');
   await shot(page, '08-mobile');
   const w = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
   ok(w.sw <= w.iw + 1, `تاب التسجيل بلا scroll أفقي (${w.sw} ≤ ${w.iw})`);
-  await page.click('#tabLog'); await page.waitForFunction(() => document.getElementById('cnt-log').textContent !== '—');
+  await page.click('#tabLog'); await page.waitForFunction(() => document.querySelector('[data-et-id="log"] .et-results-count').textContent !== '—');
   const w2 = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
   ok(w2.sw <= w2.iw + 1, `تاب السجل بلا scroll أفقي للصفحة (${w2.sw} ≤ ${w2.iw})`);
   await ctx.close();
