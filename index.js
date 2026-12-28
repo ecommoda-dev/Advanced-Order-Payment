@@ -1,6 +1,9 @@
 /**
- * advanced-order-payment-worker  (v1.1.0)
- * skills: worker-builder v3.10.0 · constants v6.5.0 · graphql-helper v3.4.0 · order-lifecycle v1.9.0 — 27-12-2026
+ * advanced-order-payment-worker  (v1.2.0)
+ * skills: worker-builder v4.6.1 · constants v6.5.0 · graphql-helper v3.4.0 · order-lifecycle v1.9.0 — 28-12-2026
+ *   v1.2.0 (28-12-2026) — worker-builder v4.6.1: ثابت `SHOPIFY_API_VERSION` واحد لـ shopifyGQL ولـ diag ·
+ *   diag + سطرين `تطبيق شوبيفاي (Custom App)` و`شوبيفاي API version` (المطلوب ↔ الفعلي) · check-log-values.mjs → v3.2.
+ *   ⛔ مسار التحصيل (`createCapture` REST · `record_payment`) ما اتلمسش.
  *
  * ─────────────────────────────────────────────────────────────────────────
  * الأداة: تسجيل تحصيل أوردر **قبل الشحن** — أوردر واحد في المرة (مفيش دفعات).
@@ -59,7 +62,12 @@
 const TOOL_NAME = 'advanced_order_payment';
 
 // مطلوب لـ ?action=get_config — الواجهة بتقارنه بـ MIN_WORKER_VERSION (Step 5A ⑨)
-const WORKER_VERSION = '1.1.0';
+const WORKER_VERSION = '1.2.0';
+
+// ecommoda-constants §1 · مصدر واحد لـ shopifyGQL ولـ diag (worker-builder ⑨ · v4.6.0).
+// ⚠️ `createCapture` (REST) لسه كاتب `2026-10` حرفيًا — اتساب عن قصد في v1.2.0 (مسار دفع، صفر تعديل).
+//    لما الإصدار يتغيّر، غيّر الاتنين مع بعض.
+const SHOPIFY_API_VERSION = '2026-10';
 
 // ─── §CONSTANTS::status — القيم بالحرف (casing جزء من القيمة) ───
 // ecommoda-order-lifecycle §1 — تغيير حرف واحد = صفر نتيجة بلا أي خطأ.
@@ -481,7 +489,7 @@ async function shopifyGQL(env, token, query, variables = {}, opName = 'shopify',
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     let resp, text;
     try {
-      resp = await fetch(`https://${env.SHOP_DOMAIN}/admin/api/2026-10/graphql.json`.replace(/\/$/, ''), {
+      resp = await fetch(`https://${env.SHOP_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`.replace(/\/$/, ''), {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': token },
         body:    JSON.stringify({ query, variables }),
@@ -525,6 +533,36 @@ async function shopifyGQL(env, token, query, variables = {}, opName = 'shopify',
     return data;
   }
   throw lastErr || new Error(`${opName}: فشل غير معروف`);
+}
+
+// ─── §DIAG::shopifyApp — سطرين إلزاميين في `?action=diag` (worker-builder Step 5A ⑨ · v4.6.0) ───
+// ① أنهي Custom App الـ Worker واخد منه صلاحياته ② الإصدار المطلوب ↔ اللي شوبيفاي نفّذت بيه فعلًا.
+// منسوخة من `templates/worker-skeleton.js` كما هي — مستقلة بنداءها، ومابترميش: الفشل سطر أحمر لوحده.
+async function diagShopifyApp(env, token, apiVersion) {
+  const A = 'تطبيق شوبيفاي (Custom App)', V = 'شوبيفاي API version';
+  try {
+    const resp = await fetch(`https://${env.SHOP_DOMAIN}/admin/api/${apiVersion}/graphql.json`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': token },
+      body: JSON.stringify({ query: '{ currentAppInstallation { app { title apiKey } } }' }),
+    });
+    const served = resp.headers.get('X-Shopify-API-Version');
+    const version = {
+      ok: served === apiVersion, label: V,
+      detail: served
+        ? `المطلوب ${apiVersion} · الفعلي ${served}` + (served === apiVersion ? '' : ' — الأداة شغّالة على إصدار غير المكتوب في الكود')
+        : `المطلوب ${apiVersion} · شوبيفاي ما رجّعتش الهيدر X-Shopify-API-Version`,
+    };
+    const data = await resp.json().catch(() => null);
+    const app = data?.data?.currentAppInstallation?.app;
+    const why = data?.errors?.map?.(e => e.message).join(' | ') || `HTTP ${resp.status}`;
+    return [
+      { ok: !!app?.title, label: A, detail: app?.title ? `${app.title} · Client ID ${app.apiKey}` : `تعذّر — ${why}` },
+      version,
+    ];
+  } catch (e) {
+    return [{ ok: false, label: A, detail: e.message }, { ok: false, label: V, detail: `المطلوب ${apiVersion} · ${e.message}` }];
+  }
 }
 
 // ─── §SHOPIFY::getOrderIdByName ───
@@ -1146,6 +1184,8 @@ export default {
           checks.push({ ok: hasAll, advisory: true, label: 'صلاحية read_all_orders (استشاري)',
             detail: hasAll ? 'موجودة' : 'ناقصة — أي أوردر أقدم من ٦٠ يوم هيرجع «مش موجود» بدل خطأ صلاحية' });
           add(true, 'كل الصلاحيات (معلومة)', scopes.join(' · ') || '—');
+          // v1.2.0 (worker-builder ⑨ · v4.6.0) — اسم الـ Custom App + الإصدار المطلوب ↔ الفعلي. نفس شكل المصفوفة.
+          checks.push(...await diagShopifyApp(env, token, SHOPIFY_API_VERSION));
         } catch (e) { add(false, 'Shopify', 'FAILED: ' + e.message); }
 
         if (_lastThrottle) add(true, 'throttleStatus (الرصيد المتبقي)',
